@@ -2,6 +2,8 @@ using System;
 using UnityEditor;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace WildBond.Editor
 {
@@ -13,9 +15,13 @@ namespace WildBond.Editor
     {
         private const string ScenePath = "Assets/Scenes/Bootstrap.unity";
         private const string OutputPath = "build/Android/WildBond.apk";
+        private const string UrpAssetPath = "Assets/Settings/WildBondURP.asset";
+        private const string RendererAssetPath = "Assets/Settings/WildBondRenderer.asset";
 
         public static void PerformAndroidBuild()
         {
+            EnsureUrpAsset();
+
             PlayerSettings.companyName = "WildBond";
             PlayerSettings.productName = "WildBond";
             PlayerSettings.bundleVersion = "0.1.0";
@@ -53,6 +59,75 @@ namespace WildBond.Editor
                                     " (" + report.summary.totalErrors + " errors)");
             }
             Debug.Log("WildBond Android build succeeded: " + OutputPath);
+        }
+
+        /// <summary>
+        /// URP only renders when a UniversalRenderPipelineAsset exists and is assigned
+        /// in Graphics Settings; without one Unity falls back to the built-in pipeline
+        /// and every URP/Lit material renders pink. The skeleton ships the URP package
+        /// but no pipeline asset, so the first build creates one together with its
+        /// Forward Renderer and assigns it. This never fails the build: if anything
+        /// here goes wrong the build still proceeds and logs a warning.
+        /// </summary>
+        private static void EnsureUrpAsset()
+        {
+            try
+            {
+                UniversalRenderPipelineAsset urp =
+                    AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(UrpAssetPath);
+
+                if (urp == null)
+                {
+                    if (!AssetDatabase.IsValidFolder("Assets/Settings"))
+                        AssetDatabase.CreateFolder("Assets", "Settings");
+
+                    ForwardRendererData rendererData =
+                        ScriptableObject.CreateInstance<ForwardRendererData>();
+                    AssetDatabase.CreateAsset(rendererData, RendererAssetPath);
+
+                    urp = ScriptableObject.CreateInstance<UniversalRenderPipelineAsset>();
+                    AssetDatabase.CreateAsset(urp, UrpAssetPath);
+
+                    SerializedObject serializedUrp = new SerializedObject(urp);
+                    SerializedProperty rendererList =
+                        serializedUrp.FindProperty("m_RendererDataList");
+                    if (rendererList != null)
+                    {
+                        rendererList.arraySize = 1;
+                        rendererList.GetArrayElementAtIndex(0).objectReferenceValue = rendererData;
+                        SerializedProperty defaultIndex =
+                            serializedUrp.FindProperty("m_DefaultRendererIndex");
+                        if (defaultIndex != null) defaultIndex.intValue = 0;
+                        serializedUrp.ApplyModifiedProperties();
+                    }
+                    AssetDatabase.SaveAssets();
+                }
+
+                if (IsUrpWired(urp))
+                {
+                    GraphicsSettings.renderPipelineAsset = urp;
+                    Debug.Log("WildBond URP asset ready: " + UrpAssetPath);
+                }
+                else
+                {
+                    Debug.LogWarning("WildBond: URP asset has no renderer assigned; " +
+                        "leaving the built-in pipeline so the build still renders.");
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("WildBond: could not set up the URP pipeline asset (" +
+                    e.Message + "). Build continues; materials may render pink.");
+            }
+        }
+
+        private static bool IsUrpWired(UniversalRenderPipelineAsset urp)
+        {
+            SerializedObject serializedUrp = new SerializedObject(urp);
+            SerializedProperty rendererList =
+                serializedUrp.FindProperty("m_RendererDataList");
+            return rendererList != null && rendererList.arraySize > 0 &&
+                rendererList.GetArrayElementAtIndex(0).objectReferenceValue != null;
         }
     }
 }

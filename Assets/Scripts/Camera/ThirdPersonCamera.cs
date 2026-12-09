@@ -30,8 +30,12 @@ namespace WildBond.Camera
                 }
             }
 
-            // Mouse orbit for editor/desktop testing.
-            if (Input.GetMouseButton(0) && Input.mousePosition.x > Screen.width * 0.4f)
+            // Mouse orbit is for editor/desktop testing only. On phones a touch also
+            // reports as a mouse button (Input.simulateMouseWithTouches is on by
+            // default), so without this guard one drag would orbit twice: once from
+            // the touch branch above and once here, roughly 10x too fast.
+            if (Input.touchCount == 0 && Input.GetMouseButton(0) &&
+                Input.mousePosition.x > Screen.width * 0.4f)
             {
                 yaw += Input.GetAxis("Mouse X") * 2.4f;
                 pitch -= Input.GetAxis("Mouse Y") * 2.4f;
