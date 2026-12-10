@@ -1,0 +1,33 @@
+name: Activate Unity License
+
+# One-time manual activation for a Unity Personal license.
+# Needs repo secrets UNITY_EMAIL and UNITY_PASSWORD (the Unity ID account).
+# Produces the .ulf license file as an artifact; its contents then go into
+# the UNITY_LICENSE secret, after which this workflow is no longer needed.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  activate:
+    name: Request license file
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Request activation file
+        id: activation
+        uses: game-ci/unity-activator@v4
+        with:
+          unityVersion: 2022.3.50f1
+        env:
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+
+      - name: Upload license file
+        uses: actions/upload-artifact@v4
+        with:
+          name: Unity-License
+          path: ${{ steps.activation.outputs.filePath }}
+          if-no-files-found: error
+          retention-days: 7
