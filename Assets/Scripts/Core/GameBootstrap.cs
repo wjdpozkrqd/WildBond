@@ -21,6 +21,8 @@ namespace WildBond.Core
         // File: <persistentDataPath>/boot.log
         // (Android/data/com.wildbond.game/files/boot.log, readable with MT Manager).
         private static readonly List<string> bootLines = new List<string>();
+        private static readonly Dictionary<string, int> seenErrors = new Dictionary<string, int>();
+        private static Material litAnchor;
 
         private static string BootLogPath
         {
@@ -49,10 +51,30 @@ namespace WildBond.Core
             if (built) return;
             built = true;
 
+            // Fresh log each launch, so one run never appends to the last.
+            try
+            {
+                string path = BootLogPath;
+                if (path != null && File.Exists(path)) File.Delete(path);
+            }
+            catch { /* logging must never break startup */ }
+
             Application.logMessageReceived += (condition, stackTrace, type) =>
             {
-                if (type == LogType.Error || type == LogType.Exception)
-                    BootLog("UNITY " + type + ": " + condition);
+                if (type != LogType.Error && type != LogType.Exception) return;
+                if (!seenErrors.TryGetValue(condition, out int count)) count = 0;
+                seenErrors[condition] = count + 1;
+                if (count >= 5) return; // same error every frame: log it 5 times, then stop
+                string trace = "";
+                if (!string.IsNullOrEmpty(stackTrace))
+                {
+                    string[] traceLines = stackTrace.Split('\n');
+                    int take = Math.Min(3, traceLines.Length);
+                    string[] first = new string[take];
+                    for (int i = 0; i < take; i++) first[i] = traceLines[i].Trim();
+                    trace = " | " + string.Join(" <- ", first);
+                }
+                BootLog("UNITY " + type + ": " + condition + trace);
             };
 
             BootLog("Awake start, device: " + SystemInfo.deviceModel +
@@ -60,6 +82,8 @@ namespace WildBond.Core
                 ", api: " + SystemInfo.graphicsDeviceType);
             BootLog("URP/Lit shader present: " +
                 (Shader.Find("Universal Render Pipeline/Lit") != null));
+            BootLog("builtin font present: " +
+                (Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf") != null));
             try
             {
                 CreateSun(); BootLog("sun ok");
@@ -138,16 +162,26 @@ namespace WildBond.Core
 
         private static Material Mat(Color color)
         {
-            // Never throw here: a missing shader used to abort Awake halfway,
-            // leaving no camera and no HUD behind (black screen).
+            // Anchor materials are created at build time under Resources/WildBondAnchor
+            // so their shaders are guaranteed in the player build. Clone so each
+            // caller gets its own color.
+            if (litAnchor == null)
+                litAnchor = Resources.Load<Material>("WildBondAnchor/Lit");
+            if (litAnchor != null)
+            {
+                Material material = UnityEngine.Object.Instantiate(litAnchor);
+                material.color = color;
+                return material;
+            }
+            // Fallback: runtime lookup (only works if the shader survived stripping).
             Shader shader = Shader.Find("Universal Render Pipeline/Lit")
                 ?? Shader.Find("Standard")
                 ?? Shader.Find("Unlit/Color");
             if (shader == null)
                 throw new InvalidOperationException("no usable shader found for materials");
-            Material material = new Material(shader);
-            material.color = color;
-            return material;
+            Material fallback = new Material(shader);
+            fallback.color = color;
+            return fallback;
         }
 
         private static void CreateSun()

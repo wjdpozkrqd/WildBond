@@ -21,6 +21,7 @@ namespace WildBond.Editor
         public static void PerformAndroidBuild()
         {
             EnsureUrpAsset();
+            EnsureShaderAnchorMaterials();
 
             PlayerSettings.companyName = "WildBond";
             PlayerSettings.productName = "WildBond";
@@ -31,6 +32,10 @@ namespace WildBond.Editor
             PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevelAuto;
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
             PlayerSettings.Android.useCustomKeystore = false;
+            // Runtime-generated content (CreatePrimitive colliders, GetBuiltinResource)
+            // is invisible to the engine-code stripper: it stripped MeshCollider, so
+            // primitives were created without colliders. Disable stripping for now.
+            PlayerSettings.stripEngineCode = false;
             // This phone (MediaTek Dimensity, Mali GPU) stalls on the Unity splash
             // screen with the default Vulkan-first graphics API: the first frame
             // never presents and the splash flickers. Force OpenGL ES 3, which
@@ -71,6 +76,44 @@ namespace WildBond.Editor
             // so a real success was rejected as a failure. This line is only reached
             // after BuildResult.Succeeded, so it is an honest success marker.
             Debug.Log("Build succeeded!");
+        }
+
+        /// <summary>
+        /// The project has no material assets: every material is created at runtime
+        /// with Shader.Find, which the shader stripper cannot see, so URP/Lit (and
+        /// Standard, Unlit/Color) were stripped from the player and every runtime
+        /// material creation failed. These anchor materials live in a Resources
+        /// folder, so they (and their shaders) are always included in the build.
+        /// Created at build time because the URP package is only resolved here.
+        /// </summary>
+        private static void EnsureShaderAnchorMaterials()
+        {
+            const string folder = "Assets/Resources/WildBondAnchor";
+            if (!AssetDatabase.IsValidFolder("Assets/Resources"))
+                AssetDatabase.CreateFolder("Assets", "Resources");
+            if (!AssetDatabase.IsValidFolder(folder))
+                AssetDatabase.CreateFolder("Assets/Resources", "WildBondAnchor");
+
+            CreateAnchorMaterial(folder, "Lit", "Universal Render Pipeline/Lit");
+            CreateAnchorMaterial(folder, "Standard", "Standard");
+            CreateAnchorMaterial(folder, "Unlit", "Unlit/Color");
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+        }
+
+        private static void CreateAnchorMaterial(string folder, string name, string shaderName)
+        {
+            string path = folder + "/" + name + ".mat";
+            if (AssetDatabase.LoadAssetAtPath<Material>(path) != null) return;
+            Shader shader = Shader.Find(shaderName);
+            if (shader == null)
+            {
+                Debug.LogWarning("WildBond: anchor shader not found in editor: " + shaderName);
+                return;
+            }
+            Material material = new Material(shader);
+            AssetDatabase.CreateAsset(material, path);
+            Debug.Log("WildBond anchor material ready: " + path);
         }
 
         /// <summary>
