@@ -59,6 +59,12 @@ namespace WildBond.Editor
                                     " (" + report.summary.totalErrors + " errors)");
             }
             Debug.Log("WildBond Android build succeeded: " + OutputPath);
+            // GameCI's validateBuild only passes when the build output contains
+            // the literal text "Build succeeded!" (or a "# Build results #" block).
+            // Unity 2022.3 prints "Build succeeded" without "!" and no such block,
+            // so a real success was rejected as a failure. This line is only reached
+            // after BuildResult.Succeeded, so it is an honest success marker.
+            Debug.Log("Build succeeded!");
         }
 
         /// <summary>
