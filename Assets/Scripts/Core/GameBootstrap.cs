@@ -131,7 +131,7 @@ namespace WildBond.Core
                 rect.pivot = new Vector2(0f, 0f);
                 rect.anchoredPosition = new Vector2(10f, 10f);
                 rect.sizeDelta = new Vector2(0f, 180f);
-                Object.Destroy(canvasObject, 12f);
+                UnityEngine.Object.Destroy(canvasObject, 12f);
             }
             catch { /* boot log display is optional */ }
         }
@@ -197,14 +197,14 @@ namespace WildBond.Core
                 float crownSize = 2.2f + (float)random.NextDouble() * 1.1f;
                 crown.transform.localScale = Vector3.one * crownSize;
                 crown.GetComponent<Renderer>().material = leafMaterial;
-                Object.Destroy(crown.GetComponent<Collider>());
+                UnityEngine.Object.Destroy(crown.GetComponent<Collider>());
 
                 GameObject top = GameObject.CreatePrimitive(PrimitiveType.Sphere);
                 top.transform.SetParent(tree.transform);
                 top.transform.localPosition = new Vector3(0.4f, 4.8f, 0.2f);
                 top.transform.localScale = Vector3.one * (crownSize * 0.6f);
                 top.GetComponent<Renderer>().material = leafMaterial;
-                Object.Destroy(top.GetComponent<Collider>());
+                UnityEngine.Object.Destroy(top.GetComponent<Collider>());
             }
 
             for (int i = 0; i < 16; i++)
@@ -229,7 +229,7 @@ namespace WildBond.Core
                 bush.transform.position = RandomPoint(random, 6f, 100f) + Vector3.up * 0.4f;
                 bush.transform.localScale = Vector3.one * (0.8f + (float)random.NextDouble() * 0.8f);
                 bush.GetComponent<Renderer>().material = Mat(new Color(0.22f, 0.45f, 0.22f));
-                Object.Destroy(bush.GetComponent<Collider>());
+                UnityEngine.Object.Destroy(bush.GetComponent<Collider>());
             }
         }
 
@@ -244,7 +244,7 @@ namespace WildBond.Core
         {
             GameObject player = GameObject.CreatePrimitive(PrimitiveType.Capsule);
             player.name = "Player";
-            Object.Destroy(player.GetComponent<Collider>());
+            UnityEngine.Object.Destroy(player.GetComponent<Collider>());
             player.GetComponent<Renderer>().material = Mat(new Color(0.20f, 0.45f, 0.90f));
             player.transform.position = new Vector3(0f, 1.05f, 0f);
 
@@ -259,7 +259,7 @@ namespace WildBond.Core
             head.transform.localPosition = new Vector3(0f, 0.95f, 0f);
             head.transform.localScale = Vector3.one * 0.45f;
             head.GetComponent<Renderer>().material = Mat(new Color(0.95f, 0.80f, 0.65f));
-            Object.Destroy(head.GetComponent<Collider>());
+            UnityEngine.Object.Destroy(head.GetComponent<Collider>());
 
             player.AddComponent<PlayerController>();
             return player.transform;
