@@ -66,7 +66,7 @@ namespace WildBond.Editor
         /// in Graphics Settings; without one Unity falls back to the built-in pipeline
         /// and every URP/Lit material renders pink. The skeleton ships the URP package
         /// but no pipeline asset, so the first build creates one together with its
-        /// Forward Renderer and assigns it. This never fails the build: if anything
+        /// Universal Renderer and assigns it. This never fails the build: if anything
         /// here goes wrong the build still proceeds and logs a warning.
         /// </summary>
         private static void EnsureUrpAsset()
@@ -81,8 +81,8 @@ namespace WildBond.Editor
                     if (!AssetDatabase.IsValidFolder("Assets/Settings"))
                         AssetDatabase.CreateFolder("Assets", "Settings");
 
-                    ForwardRendererData rendererData =
-                        ScriptableObject.CreateInstance<ForwardRendererData>();
+                    UniversalRendererData rendererData =
+                        ScriptableObject.CreateInstance<UniversalRendererData>();
                     AssetDatabase.CreateAsset(rendererData, RendererAssetPath);
 
                     urp = ScriptableObject.CreateInstance<UniversalRenderPipelineAsset>();
