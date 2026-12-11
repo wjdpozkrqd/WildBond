@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using UnityEngine;
 using UnityEngine.UI;
 using WildBond.Player;
@@ -13,24 +16,135 @@ namespace WildBond.Core
     {
         private static bool built;
 
+        // Startup log: written to a file and shown on screen for a few seconds,
+        // so a black screen can still be diagnosed from the phone afterwards.
+        // File: <persistentDataPath>/boot.log
+        // (Android/data/com.wildbond.game/files/boot.log, readable with MT Manager).
+        private static readonly List<string> bootLines = new List<string>();
+
+        private static string BootLogPath
+        {
+            get
+            {
+                try { return Path.Combine(Application.persistentDataPath, "boot.log"); }
+                catch { return null; }
+            }
+        }
+
+        private static void BootLog(string message)
+        {
+            string line = "[" + Time.realtimeSinceStartup.ToString("F2") + "s] " + message;
+            bootLines.Add(line);
+            Debug.Log("[Boot] " + message);
+            try
+            {
+                string path = BootLogPath;
+                if (path != null) File.AppendAllText(path, line + "\n");
+            }
+            catch { /* logging must never break startup */ }
+        }
+
         private void Awake()
         {
             if (built) return;
             built = true;
 
-            CreateSun();
-            CreateGround();
-            CreateForest();
-            Transform player = CreatePlayer();
-            Transform cameraRig = CreateCamera(player);
-            player.GetComponent<PlayerController>().cameraYawSource = cameraRig;
-            CreateHud();
+            Application.logMessageReceived += (condition, stackTrace, type) =>
+            {
+                if (type == LogType.Error || type == LogType.Exception)
+                    BootLog("UNITY " + type + ": " + condition);
+            };
+
+            BootLog("Awake start, device: " + SystemInfo.deviceModel +
+                ", gpu: " + SystemInfo.graphicsDeviceName +
+                ", api: " + SystemInfo.graphicsDeviceType);
+            BootLog("URP/Lit shader present: " +
+                (Shader.Find("Universal Render Pipeline/Lit") != null));
+            try
+            {
+                CreateSun(); BootLog("sun ok");
+                CreateGround(); BootLog("ground ok");
+                CreateForest(); BootLog("forest ok");
+                Transform player = CreatePlayer(); BootLog("player ok");
+                Transform cameraRig = CreateCamera(player); BootLog("camera ok");
+                player.GetComponent<PlayerController>().cameraYawSource = cameraRig;
+                CreateHud(); BootLog("hud ok");
+                ShowBootLog();
+                BootLog("Awake done, first frame should follow");
+            }
+            catch (Exception e)
+            {
+                BootLog("AWAKE FAILED: " + e.GetType().Name + ": " + e.Message);
+                ShowFatalError(e.ToString());
+            }
+        }
+
+        /// <summary>Last-resort visible error: own camera + full-screen text, so a
+        /// startup failure shows words instead of a black screen.</summary>
+        private static void ShowFatalError(string message)
+        {
+            try
+            {
+                if (UnityEngine.Camera.main == null)
+                {
+                    GameObject cameraObject = new GameObject("ErrorCamera");
+                    UnityEngine.Camera camera = cameraObject.AddComponent<UnityEngine.Camera>();
+                    camera.clearFlags = CameraClearFlags.SolidColor;
+                    camera.backgroundColor = Color.black;
+                }
+
+                GameObject canvasObject = new GameObject("ErrorCanvas");
+                Canvas canvas = canvasObject.AddComponent<Canvas>();
+                canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                string shown = message.Length > 600 ? message.Substring(0, 600) : message;
+                Text text = MakeText(canvasObject.transform, font,
+                    "启动失败，请把这屏发给 MC:\n" + shown, 20, TextAnchor.UpperLeft);
+                text.color = new Color(1f, 0.4f, 0.4f);
+                RectTransform rect = text.rectTransform;
+                rect.anchorMin = Vector2.zero;
+                rect.anchorMax = Vector2.one;
+                rect.pivot = new Vector2(0f, 1f);
+                rect.offsetMin = new Vector2(16f, 16f);
+                rect.offsetMax = new Vector2(-16f, -16f);
+            }
+            catch { /* nothing left to try */ }
+        }
+
+        /// <summary>Small boot log overlay, bottom-left, gone after 12 seconds.</summary>
+        private static void ShowBootLog()
+        {
+            try
+            {
+                GameObject canvasObject = new GameObject("BootLog");
+                Canvas canvas = canvasObject.AddComponent<Canvas>();
+                canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                int start = Math.Max(0, bootLines.Count - 8);
+                Text text = MakeText(canvasObject.transform, font,
+                    string.Join("\n", bootLines.GetRange(start, bootLines.Count - start)),
+                    15, TextAnchor.LowerLeft);
+                text.color = new Color(1f, 1f, 1f, 0.75f);
+                RectTransform rect = text.rectTransform;
+                rect.anchorMin = new Vector2(0f, 0f);
+                rect.anchorMax = new Vector2(1f, 0f);
+                rect.pivot = new Vector2(0f, 0f);
+                rect.anchoredPosition = new Vector2(10f, 10f);
+                rect.sizeDelta = new Vector2(0f, 180f);
+                Object.Destroy(canvasObject, 12f);
+            }
+            catch { /* boot log display is optional */ }
         }
 
         private static Material Mat(Color color)
         {
-            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
-            if (shader == null) shader = Shader.Find("Standard");
+            // Never throw here: a missing shader used to abort Awake halfway,
+            // leaving no camera and no HUD behind (black screen).
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit")
+                ?? Shader.Find("Standard")
+                ?? Shader.Find("Unlit/Color");
+            if (shader == null)
+                throw new InvalidOperationException("no usable shader found for materials");
             Material material = new Material(shader);
             material.color = color;
             return material;

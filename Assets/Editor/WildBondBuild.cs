@@ -31,6 +31,12 @@ namespace WildBond.Editor
             PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevelAuto;
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
             PlayerSettings.Android.useCustomKeystore = false;
+            // This phone (MediaTek Dimensity, Mali GPU) stalls on the Unity splash
+            // screen with the default Vulkan-first graphics API: the first frame
+            // never presents and the splash flickers. Force OpenGL ES 3, which
+            // presents reliably on this device.
+            PlayerSettings.SetGraphicsAPIs(BuildTarget.Android,
+                new[] { GraphicsDeviceType.OpenGLES3 });
             PlayerSettings.SetScriptingBackend(BuildTargetGroup.Android, ScriptingImplementation.IL2CPP);
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
             PlayerSettings.allowedAutorotateToLandscapeLeft = true;
